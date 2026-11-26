@@ -17,8 +17,16 @@ export function ParticipantView({ slug }: { slug: string }) {
     {state.participants && <section aria-label="Peserta terdaftar" className="space-y-3 border-t border-outline-variant pt-4">
       <p role="status">{state.total} peserta terdaftar</p>
       {state.participants.length > 0 && <ul className="divide-y divide-outline-variant">
-        {state.participants.map((item, index) => <li key={index} className="flex flex-wrap justify-between gap-2 py-3 wrap-anywhere">
-          <span className="font-semibold">{item.name}</span>{item.category && <span>{item.category}</span>}
+        {state.participants.map((item) => <li key={item.id} className="space-y-2 py-3 wrap-anywhere">
+          <p className="font-semibold">{item.name}</p>
+          <dl className="space-y-1 text-sm">
+            <div><dt className="font-semibold">Email</dt><dd>{item.email}</dd></div>
+            {item.phone && <div><dt className="font-semibold">Nomor telepon</dt><dd>{item.phone}</dd></div>}
+            <div><dt className="font-semibold">Asal paroki atau komunitas</dt><dd>{item.community}</dd></div>
+            {item.category && <div><dt className="font-semibold">Kategori</dt><dd>{item.category}</dd></div>}
+            {item.notes && <div><dt className="font-semibold">Catatan</dt><dd className="whitespace-pre-wrap">{item.notes}</dd></div>}
+            {item.customAnswers.map((answer) => <div key={answer.id}><dt className="font-semibold">{answer.label}</dt><dd className="whitespace-pre-wrap">{answer.value}</dd></div>)}
+          </dl>
         </li>)}
       </ul>}
       {state.page && state.pages && state.pages > 1 && <nav aria-label="Halaman peserta" className="flex flex-wrap items-center gap-3">
