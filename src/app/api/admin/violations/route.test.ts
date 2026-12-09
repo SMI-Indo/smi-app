@@ -4,9 +4,15 @@ import { PATCH } from "./route";
 
 const db = vi.hoisted(() => ({
   admin: vi.fn(), transaction: vi.fn(),
+  after: vi.fn(), notify: vi.fn(),
   violationRecord: { updateMany: vi.fn(), findUniqueOrThrow: vi.fn(), groupBy: vi.fn() },
   user: { update: vi.fn() },
 }));
+vi.mock("next/server", async (importOriginal) => ({
+  ...await importOriginal<typeof import("next/server")>(),
+  after: db.after,
+}));
+vi.mock("@/lib/email", () => ({ notifyByEmail: db.notify }));
 vi.mock("@/lib/adminAuth", () => ({ checkAdminSession: db.admin }));
 vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: db.transaction } }));
 
@@ -16,6 +22,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   db.admin.mockResolvedValue({ user: { id: "admin-1" } });
   db.transaction.mockImplementation(async (run) => run(db));
+  db.user.update.mockResolvedValue({ email: "member@example.test" });
   db.violationRecord.updateMany.mockResolvedValue({ count: 1 });
   db.violationRecord.findUniqueOrThrow.mockResolvedValue({ ...original, status: "CANCELLED" });
   db.violationRecord.groupBy.mockResolvedValue([{ userId: original.userId, _sum: { points: 5 } }]);
@@ -42,12 +49,21 @@ it("does not decrement the legacy cache twice when a cancellation is repeated", 
   const results = await Promise.all([cancel("Salah input"), cancel("Salah input")]);
   expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
   expect(db.user.update).toHaveBeenCalledTimes(1);
+  expect(db.after).toHaveBeenCalledTimes(1);
+  expect(db.notify).not.toHaveBeenCalled();
+  const [send] = db.after.mock.calls[0];
+  await send();
+  expect(db.notify).toHaveBeenCalledExactlyOnceWith(
+    "member@example.test", "violation", "Pembaruan catatan kedisiplinan",
+    ["Satu catatan kedisiplinan Anda telah dibatalkan.", "Buka halaman Digital ID untuk melihat riwayat terbaru."],
+  );
 });
 
 it("does not report a successful cancellation if the compatibility write fails", async () => {
   db.user.update.mockRejectedValue(new Error("cache update failed"));
   expect((await cancel("Salah input")).status).toBe(500);
   expect(db.violationRecord.groupBy).not.toHaveBeenCalled();
+  expect(db.after).not.toHaveBeenCalled();
 });
 
 it("rejects an absent reason or an unauthorized caller before writing", async () => {
