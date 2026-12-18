@@ -24,6 +24,14 @@ Gunakan NEXTAUTH_URL=http://localhost:3000 untuk pengembangan lokal. Buat NEXTAU
 
 Sebelum merilis alur pembatalan, periksa kolom `cancellationReason`, `cancelledById`, dan `cancelledAt` pada tabel `ViolationRecord`. Uji `prisma/sql/20261114_violation_cancellation.sql` di salinan dev jika ketiga kolom belum ada, lalu verifikasi pencatatan, riwayat, dan dua permintaan pembatalan bersamaan. Kolom ini diperlukan untuk riwayat pengurus meski fitur bukti privat masih nonaktif.
 
+## Antrean email
+
+1. Terapkan `prisma/sql/20261218_email_queue.sql` pada database lingkungan tujuan sebelum merilis kode antrean yang memakai tabel `EmailJob`. Buat ulang Prisma Client.
+2. Isi `RESEND_API_KEY`, `EMAIL_FROM`, dan `CRON_SECRET` pada lingkungan tersebut. Gunakan secret yang berbeda untuk preview dan production. Aktifkan jadwal `email-queue` untuk branch preview yang dipakai menguji. Jadwal di `vercel.json` memanggil `POST /api/jobs/email-queue` setiap 15 menit dengan secret sebagai bearer token.
+3. Periksa permintaan worker tanpa token mendapat `401`. Gunakan akun sintetis dan transport mock untuk memastikan email tertunda masuk antrean dan worker dapat melanjutkan pengiriman setelah proses aplikasi dimulai ulang.
+
+Antrean mencoba maksimal lima kali dalam 23 jam sejak percobaan pertama. Klaim kedaluwarsa setelah dua menit jika worker berhenti. Pesan yang sudah selesai menyisakan status dan kode kegagalan. Worker membersihkan status yang lebih lama dari tujuh hari. Dalam log terstruktur, `Could not persist notification` menandakan pesan gagal masuk antrean, sedangkan `Queue worker interrupted` menandakan pemrosesan worker terhenti.
+
 ## Bukti pelanggaran privat
 
 Fitur default nonaktif. Uji menggunakan database dan Storage preview sebelum menyetel ENABLE_VIOLATION_EVIDENCE=true.

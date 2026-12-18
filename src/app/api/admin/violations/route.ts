@@ -1,10 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkAdminSession } from "@/lib/adminAuth";
 import * as z from "zod";
 import { EvidenceError, validateEvidenceFiles, uploadEvidence, removeEvidence, type StoredEvidence } from "@/lib/violationEvidence";
 
-import { notifyByEmail } from "@/lib/email";
+import { deliverEmail, enqueueEmail, notifyByEmail } from "@/lib/email";
 import { recordId } from "@/lib/accountInput";
 import { readJson } from "@/lib/apiErrors";
 import { cancelledViolationStatus, violationSeverities } from "@/lib/violations";
@@ -145,17 +145,26 @@ export async function PATCH(req: NextRequest) {
       });
       if (changed.count === 0) return null;
       const record = await tx.violationRecord.findUniqueOrThrow({ where: { id } });
-      if (status === cancelledViolationStatus) {
-        await tx.user.update({
+      const recipient = status === cancelledViolationStatus
+        ? await tx.user.update({
           where: { id: record.userId },
           data: { violationPoints: { decrement: record.points } },
-        });
-      }
+          select: { email: true },
+        })
+        : null;
       const totals = await violationPointsByMember(tx, [record.userId]);
-      return { violation: record, memberPoints: totals.get(record.userId) ?? 0 };
+      return { violation: record, memberPoints: totals.get(record.userId) ?? 0, recipient };
     });
     if (!result) return NextResponse.json({ error: "Catatan tidak ada atau sudah dibatalkan." }, { status: 409 });
-    return NextResponse.json({ success: true, ...result });
+    const { recipient, ...payload } = result;
+    if (recipient) {
+      const job = await enqueueEmail(recipient.email, "violation", "Pembaruan catatan kedisiplinan", [
+        "Satu catatan kedisiplinan Anda telah dibatalkan.",
+        "Buka halaman Digital ID untuk melihat riwayat terbaru.",
+      ]);
+      if (job) after(async () => { await deliverEmail(job); });
+    }
+    return NextResponse.json({ success: true, ...payload });
   } catch {
     return NextResponse.json({ error: "Status gagal diperbarui." }, { status: 500 });
   }
