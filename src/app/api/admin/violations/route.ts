@@ -4,7 +4,7 @@ import { checkAdminSession } from "@/lib/adminAuth";
 import * as z from "zod";
 import { EvidenceError, validateEvidenceFiles, uploadEvidence, removeEvidence, type StoredEvidence } from "@/lib/violationEvidence";
 
-import { notifyByEmail } from "@/lib/email";
+import { deliverEmail, enqueueEmail, notifyByEmail } from "@/lib/email";
 import { recordId } from "@/lib/accountInput";
 import { readJson } from "@/lib/apiErrors";
 import { cancelledViolationStatus, violationSeverities } from "@/lib/violations";
@@ -158,12 +158,11 @@ export async function PATCH(req: NextRequest) {
     if (!result) return NextResponse.json({ error: "Catatan tidak ada atau sudah dibatalkan." }, { status: 409 });
     const { recipient, ...payload } = result;
     if (recipient) {
-      after(async () => {
-        await notifyByEmail(recipient.email, "violation", "Pembaruan catatan kedisiplinan", [
-          "Satu catatan kedisiplinan Anda telah dibatalkan.",
-          "Buka halaman Digital ID untuk melihat riwayat terbaru.",
-        ]);
-      });
+      const job = await enqueueEmail(recipient.email, "violation", "Pembaruan catatan kedisiplinan", [
+        "Satu catatan kedisiplinan Anda telah dibatalkan.",
+        "Buka halaman Digital ID untuk melihat riwayat terbaru.",
+      ]);
+      if (job) after(async () => { await deliverEmail(job); });
     }
     return NextResponse.json({ success: true, ...payload });
   } catch {

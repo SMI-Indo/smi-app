@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "email-queue": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/jobs/email-queue",
+      "requestMethod": "POST"
+    }
+  }
+}

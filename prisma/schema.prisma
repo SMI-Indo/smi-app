@@ -309,3 +309,23 @@ model EvidenceCleanup {
 
   @@index([notBefore])
 }
+
+model EmailJob {
+  id            String    @id @default(uuid())
+  kind          String
+  recipient     String?
+  subject       String?
+  lines         String[]  @default([])
+  payload       String?
+  status        String    @default("PENDING")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  leaseToken    String?
+  firstSendAt   DateTime?
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  finishedAt    DateTime?
+
+  @@index([status, nextAttemptAt])
+  @@index([finishedAt])
+}
